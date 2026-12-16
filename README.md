@@ -14,3 +14,7 @@ ollama serve                      # si Ollama ne tourne pas déjà
 
 Rôles : Loups-Garous, Villageois, et en option Voyante 🔮, Sorcière 🧪 (potion de vie et de mort) et Chasseur 🔫.
 Les actions de nuit de la Voyante et de la Sorcière ne sont visibles qu'en mode spectateur.
+
+## Licence
+
+MIT — voir [LICENSE](LICENSE).
