@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loup-Garou — agents IA locaux</title>
+<style>
+  :root {
+    --bg: #12141c; --panel: #1b1e29; --panel2: #232736; --text: #e6e6ee; --muted: #9096a8;
+    --accent: #e0a84a; --wolf: #b8323f; --ok: #4caf7a; --border: #2e3346;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+         background: var(--bg); color: var(--text); }
+  h1 { font-size: 20px; margin: 0; }
+  button, select, input { font: inherit; color: var(--text); background: var(--panel2);
+         border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: #1a1a1a; border: none; font-weight: 600; }
+  button:disabled { opacity: .4; cursor: default; }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 20px;
+           border-bottom: 1px solid var(--border); background: var(--panel); }
+  header .spacer { flex: 1; }
+  .hidden { display: none !important; }
+
+  /* Configuration */
+  #setup { max-width: 860px; margin: 24px auto; padding: 0 20px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 18px; margin-bottom: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+  label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 13px; }
+  label input, label select { color: var(--text); }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { padding: 5px 6px; text-align: left; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 500; font-size: 13px; }
+  .err { color: #ff7a7a; }
+
+  /* Partie */
+  #game { display: grid; grid-template-columns: 270px 1fr; height: calc(100vh - 57px); }
+  aside { border-right: 1px solid var(--border); overflow-y: auto; padding: 12px; background: var(--panel); }
+  .player { display: flex; gap: 10px; align-items: center; padding: 8px; border-radius: 8px; margin-bottom: 4px; }
+  .player.dead { opacity: .45; }
+  .player.dead .pname { text-decoration: line-through; }
+  .avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+            font-weight: 700; color: #111; flex: none; }
+  .pinfo { min-width: 0; }
+  .pname { font-weight: 600; }
+  .pmeta { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .role { font-size: 11px; padding: 1px 6px; border-radius: 10px; margin-left: 4px; background: var(--panel2); }
+  .role.loup { background: var(--wolf); color: #fff; }
+  .role.voyante { background: #5b3ea8; color: #fff; }
+  .role.sorciere { background: #2f7d5b; color: #fff; }
+  .role.chasseur { background: #8a5a2b; color: #fff; }
+  .vote.secret { color: #c3a8ff; }
+  .vote.action-public { color: var(--accent); }
+  .roles { display: flex; gap: 18px; margin-top: 14px; }
+  .roles label { flex-direction: row; align-items: center; gap: 6px; color: var(--text); font-size: 14px; }
+  .phase { padding: 4px 12px; border-radius: 14px; background: var(--panel2); font-weight: 600; }
+  body.nuit .phase { background: #2b3070; }
+  body.jour .phase, body.vote .phase { background: #7a5a1c; }
+
+  #chat { overflow-y: auto; padding: 16px 24px 80px; }
+  .msg { display: flex; gap: 10px; margin: 10px 0; max-width: 900px; }
+  .msg .body { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; min-width: 120px; }
+  .msg .who { font-weight: 600; font-size: 13px; margin-bottom: 2px; }
+  .msg .who small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+  .msg.loups .body { background: #2a1519; border-color: var(--wolf); }
+  .msg.loups .who::after { content: " · 🐺 canal secret des loups"; color: #ff8c96; font-weight: 400; font-size: 12px; }
+  .msg .text.typing::after { content: "▍"; animation: blink 1s infinite; color: var(--accent); }
+  @keyframes blink { 50% { opacity: 0; } }
+  .sys { text-align: center; color: var(--accent); margin: 16px auto; max-width: 760px; font-size: 14px; }
+  .sys.loups { color: #ff8c96; }
+  .vote { font-size: 13px; color: var(--muted); margin: 3px 0 3px 44px; }
+  .vote b { color: var(--text); }
+  .vote.loups { color: #ff8c96; }
+  .error { background: #3a1414; border: 1px solid #a33; padding: 10px; border-radius: 8px; margin: 12px 0; }
+  body:not(.spectateur) .loups, body:not(.spectateur) .secret { display: none; }
+  body:not(.spectateur) .player:not(.dead) .role { display: none; }
+</style>
+</head>
+<body class="spectateur">
+<header>
+  <h1>🐺 Loup-Garou</h1>
+  <span id="phase" class="phase hidden"></span>
+  <span id="paused" class="hidden" style="color:var(--accent)">⏸ en pause</span>
+  <div class="spacer"></div>
+  <label style="flex-direction:row;align-items:center;gap:6px">
+    <input type="checkbox" id="spect" checked> Mode spectateur (voir rôles et nuit)
+  </label>
+  <button id="btnPause" class="hidden">⏸ Pause</button>
+  <button id="btnResume" class="hidden">▶ Reprendre</button>
+  <button id="btnStop" class="hidden">⏹ Arrêter</button>
+  <button id="btnNew" class="hidden">Nouvelle partie</button>
+</header>
+
+<section id="setup">
+  <div class="card">
+    <h2 style="margin-top:0">Configuration de la partie</h2>
+    <div class="grid">
+      <label>Nombre de joueurs <input type="number" id="nb_joueurs" min="4" max="16"></label>
+      <label>Nombre de loups <input type="number" id="nb_loups" min="1" max="7"></label>
+      <label>Modèle par défaut <select id="modele_defaut"></select></label>
+      <label>Température <input type="number" id="temperature" min="0" max="2" step="0.1"></label>
+      <label>Tours de débat par jour <input type="number" id="tours_debat" min="1" max="5"></label>
+      <label>Délai entre messages (s) <input type="number" id="delai" min="0" max="10" step="0.5"></label>
+      <label>Contexte (num_ctx) <input type="number" id="num_ctx" step="1024"></label>
+    </div>
+    <div class="roles">
+      <span style="color:var(--muted);font-size:13px">Rôles spéciaux :</span>
+      <label><input type="checkbox" class="role-cb" value="voyante"> 🔮 Voyante</label>
+      <label><input type="checkbox" class="role-cb" value="sorciere"> 🧪 Sorcière</label>
+      <label><input type="checkbox" class="role-cb" value="chasseur"> 🔫 Chasseur</label>
+    </div>
+    <p id="modelErr" class="err hidden"></p>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">Joueurs et modèles</h3>
+    <table><thead><tr><th>Joueur</th><th>Modèle</th></tr></thead><tbody id="playersCfg"></tbody></table>
+  </div>
+  <button class="primary" id="btnStart">Lancer la partie</button>
+</section>
+
+<section id="game" class="hidden">
+  <aside id="players"></aside>
+  <main id="chat"></main>
+</section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let NOMS = [], MODELS = [], DEFAULTS = {}, gameId = null, es = null;
+const bubbles = {};
+
+function color(name) {
+  const i = Math.max(0, NOMS.indexOf(name));
+  return `hsl(${(i * 137) % 360} 65% 68%)`;
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+async function init() {
+  const cfg = await (await fetch("/api/config")).json();
+  DEFAULTS = cfg.defaults; NOMS = cfg.noms;
+  for (const k of ["nb_joueurs","nb_loups","temperature","tours_debat","delai","num_ctx"]) $(k).value = DEFAULTS[k];
+  document.querySelectorAll(".role-cb").forEach(cb => cb.checked = (DEFAULTS.roles_speciaux || []).includes(cb.value));
+  const r = await fetch("/api/models"); const m = await r.json();
+  MODELS = m.models || [];
+  if (m.error) { $("modelErr").textContent = m.error; $("modelErr").classList.remove("hidden"); }
+  if (DEFAULTS.modele_defaut && !MODELS.includes(DEFAULTS.modele_defaut)) MODELS.unshift(DEFAULTS.modele_defaut);
+  $("modele_defaut").innerHTML = MODELS.map(x => `<option ${x===DEFAULTS.modele_defaut?"selected":""}>${esc(x)}</option>`).join("");
+  renderPlayerRows();
+}
+
+function renderPlayerRows() {
+  const n = Math.min(16, Math.max(4, +$("nb_joueurs").value || 7));
+  const prev = {};
+  document.querySelectorAll("#playersCfg select").forEach(s => prev[s.dataset.name] = s.value);
+  const opts = (name) => `<option value="">(modèle par défaut)</option>` +
+    MODELS.map(x => `<option ${(prev[name] ?? (DEFAULTS.modeles_joueurs||{})[name]) === x ? "selected" : ""}>${esc(x)}</option>`).join("");
+  $("playersCfg").innerHTML = NOMS.slice(0, n).map(name =>
+    `<tr><td><span class="avatar" style="display:inline-grid;width:24px;height:24px;font-size:12px;background:${color(name)}">${name[0]}</span> ${esc(name)}</td>
+     <td><select data-name="${esc(name)}">${opts(name)}</select></td></tr>`).join("");
+}
+$("nb_joueurs").addEventListener("input", renderPlayerRows);
+$("spect").addEventListener("change", e => document.body.classList.toggle("spectateur", e.target.checked));
+
+$("btnStart").onclick = async () => {
+  const modeles_joueurs = {};
+  document.querySelectorAll("#playersCfg select").forEach(s => { if (s.value) modeles_joueurs[s.dataset.name] = s.value; });
+  const body = {
+    nb_joueurs: +$("nb_joueurs").value, nb_loups: +$("nb_loups").value,
+    modele_defaut: $("modele_defaut").value, temperature: +$("temperature").value,
+    tours_debat: +$("tours_debat").value, delai: +$("delai").value, num_ctx: +$("num_ctx").value,
+    modeles_joueurs,
+    roles_speciaux: [...document.querySelectorAll(".role-cb:checked")].map(cb => cb.value),
+  };
+  const r = await fetch("/api/game", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body) });
+  const data = await r.json();
+  if (!r.ok) { alert(data.error); return; }
+  gameId = data.id;
+  $("setup").classList.add("hidden"); $("game").classList.remove("hidden");
+  $("chat").innerHTML = ""; $("phase").classList.remove("hidden");
+  showButtons(true);
+  connect();
+};
+
+function showButtons(running) {
+  $("btnPause").classList.toggle("hidden", !running);
+  $("btnResume").classList.add("hidden");
+  $("btnStop").classList.toggle("hidden", !running);
+  $("btnNew").classList.toggle("hidden", running);
+}
+const post = (a) => fetch(`/api/game/${gameId}/${a}`, { method: "POST" });
+$("btnPause").onclick = () => post("pause");
+$("btnResume").onclick = () => post("resume");
+$("btnStop").onclick = () => post("stop");
+$("btnNew").onclick = () => {
+  $("game").classList.add("hidden"); $("setup").classList.remove("hidden");
+  $("phase").classList.add("hidden"); $("btnNew").classList.add("hidden");
+  document.body.classList.remove("nuit", "jour", "vote", "fin");
+};
+
+function nearBottom() { const c = $("chat"); return c.scrollHeight - c.scrollTop - c.clientHeight < 120; }
+function append(el) { const stick = nearBottom(); $("chat").appendChild(el); if (stick) $("chat").scrollTop = 1e9; }
+
+function bubble(ev) {
+  const d = document.createElement("div");
+  d.className = "msg " + (ev.channel === "loups" ? "loups" : "");
+  d.innerHTML = `<div class="avatar" style="background:${color(ev.speaker)}">${esc(ev.speaker[0])}</div>
+    <div class="body"><div class="who" style="color:${color(ev.speaker)}">${esc(ev.speaker)}<small>${esc(ev.model || "")}</small></div>
+    <div class="text"></div></div>`;
+  return d;
+}
+
+const ROLE_ICONS = { loup: "🐺 ", voyante: "🔮 ", sorciere: "🧪 ", chasseur: "🔫 " };
+const PHASES = { preparation: "Préparation", nuit: "🌙 Nuit", jour: "☀️ Jour", vote: "🗳️ Vote", fin: "🏁 Fin" };
+
+function onEvent(ev) {
+  switch (ev.type) {
+    case "state": {
+      document.body.classList.remove("nuit", "jour", "vote", "fin");
+      document.body.classList.add(ev.phase);
+      $("phase").textContent = `${PHASES[ev.phase] || ev.phase}${ev.phase === "fin" ? "" : " " + ev.day}`;
+      $("players").innerHTML = ev.players.map(p => `
+        <div class="player ${p.alive ? "" : "dead"}">
+          <div class="avatar" style="background:${color(p.name)}">${esc(p.name[0])}</div>
+          <div class="pinfo">
+            <div><span class="pname">${esc(p.name)}</span><span class="role ${p.role}">${ROLE_ICONS[p.role] || ""}${esc(p.role_label)}</span>${p.alive ? "" : " 💀"}</div>
+            <div class="pmeta" title="${esc(p.personality)}">${esc(p.model)} · ${esc(p.personality)}</div>
+          </div>
+        </div>`).join("");
+      break;
+    }
+    case "message": {
+      const d = document.createElement("div");
+      d.className = "sys " + (ev.channel === "loups" ? "loups" : "");
+      d.textContent = ev.text;
+      append(d);
+      break;
+    }
+    case "message_start": {
+      const d = bubble(ev);
+      d.querySelector(".text").classList.add("typing");
+      bubbles[ev.id] = d; append(d);
+      break;
+    }
+    case "token": {
+      const d = bubbles[ev.id]; if (!d) break;
+      const stick = nearBottom();
+      d.querySelector(".text").textContent += ev.t;
+      if (stick) $("chat").scrollTop = 1e9;
+      break;
+    }
+    case "message_end": {
+      const d = bubbles[ev.id]; if (!d) break;
+      const t = d.querySelector(".text"); t.classList.remove("typing"); t.textContent = ev.text;
+      break;
+    }
+    case "vote": {
+      const d = document.createElement("div");
+      d.className = "vote " + (ev.channel === "loups" ? "loups" : "");
+      d.innerHTML = `${ev.channel === "loups" ? "🐺" : "🗳️"} <b style="color:${color(ev.voter)}">${esc(ev.voter)}</b> → <b style="color:${color(ev.target)}">${esc(ev.target)}</b> — ${esc(ev.reason)}`;
+      append(d);
+      break;
+    }
+    case "action": {
+      const d = document.createElement("div");
+      d.className = "vote " + (ev.channel === "public" ? "action-public" : "secret");
+      d.innerHTML = `${esc(ev.icon)} <b style="color:${color(ev.actor)}">${esc(ev.actor)}</b> ${esc(ev.text)}`;
+      append(d);
+      break;
+    }
+    case "status":
+      $("paused").classList.toggle("hidden", !ev.paused);
+      $("btnPause").classList.toggle("hidden", ev.paused);
+      $("btnResume").classList.toggle("hidden", !ev.paused);
+      break;
+    case "error": {
+      const d = document.createElement("div"); d.className = "error"; d.textContent = "⚠️ " + ev.text; append(d);
+      break;
+    }
+    case "end":
+      if (es) es.close();
+      showButtons(false); $("paused").classList.add("hidden");
+      break;
+  }
+}
+
+function connect() {
+  if (es) es.close();
+  es = new EventSource(`/api/game/${gameId}/stream`);
+  es.onmessage = (m) => onEvent(JSON.parse(m.data));
+}
+
+init();
+</script>
+</body>
+</html>

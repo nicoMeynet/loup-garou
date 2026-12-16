@@ -1,0 +1,13 @@
+{
+  "nb_joueurs": 7,
+  "nb_loups": 2,
+  "roles_speciaux": ["voyante", "sorciere", "chasseur"],
+  "modele_defaut": "qwen4:latest",
+  "modeles_joueurs": {},
+  "temperature": 0.8,
+  "tours_debat": 2,
+  "delai": 0.5,
+  "num_ctx": 8192,
+  "historique_max": 60,
+  "ollama_url": "http://localhost:11434"
+}
